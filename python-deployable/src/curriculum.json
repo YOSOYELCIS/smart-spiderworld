@@ -1,0 +1,31 @@
+{
+  "stages": [
+    {"size": 5, "minutes": 0, "solves": 0, "maxTier": 0, "target": 0.83},
+    {"size": 6, "minutes": 6, "solves": 4, "maxTier": 1, "target": 0.81},
+    {"size": 7, "minutes": 13, "solves": 8, "maxTier": 1, "target": 0.79},
+    {"size": 8, "minutes": 21, "solves": 12, "maxTier": 2, "target": 0.77},
+    {"size": 9, "minutes": 30, "solves": 16, "maxTier": 2, "target": 0.75},
+    {"size": 10, "minutes": 40, "solves": 20, "maxTier": 2, "target": 0.73}
+  ],
+  "unlocks": {
+    "loops": {"minutes": 4, "prerequisite": "movement", "solves": 3},
+    "procedures": {"minutes": 14, "prerequisite": "loops", "solves": 4}
+  },
+  "routes": {
+    "movement": [
+      [[5, [[1, "NN"], [1, "EEN"], [1, "EENN"]]], [7, [[1, "EEEN"], [1, "EEENN"]]], [9, [[1, "EEEEEN"], [1, "EEEENNN"]]]],
+      [[5, [[1, "EEESW"], [1, "EEESSW"]]], [7, [[1, "EEEENNW"], [1, "EEEENNWNN"]]], [10, [[1, "EEEEENNWWNN"], [1, "EEEEEENNWNNW"]]]],
+      [[5, [[1, "EEESSWW"], [1, "EEESSWWSS"]]], [8, [[1, "EEEEESSSWWWWSS"], [1, "EEEEEEESSWWWWWWSS"]]], [10, [[1, "EEEEEEEESSWWWWWWWSSSEEEEEESS"], [1, "EEEEEEEEESSWWWWWWWWSSSEEEEEEESS"]]]]
+    ],
+    "loops": [
+      [[5, [[2, "EN"], [2, "EEN"]]], [7, [[2, "EEEN"], [2, "EENN"]]], [9, [[3, "EEN"], [3, "ENN"]]]],
+      [[5, [[2, "EENN"], [2, "ENEN"]]], [7, [[3, "EEN"], [3, "EENN"]]], [9, [[4, "EENN"], [4, "EENWN"]]]],
+      [[5, [[2, "EENWN"], [2, "NNESE"]]], [8, [[3, "EENWN"], [3, "NNESE"]]], [10, [[4, "EEENWWN"], [3, "EEENWWNN"]]]]
+    ],
+    "procedures": [
+      [[5, [[2, "EN"], [2, "EEN"]]], [8, [[2, "EENN"], [2, "ENEN"]]]],
+      [[5, [[2, "EENN"], [2, "EENWN"]]], [7, [[2, "EEENN"], [2, "EEENWWN"]]], [9, [[3, "EENN"], [3, "EEENWWN"]]]],
+      [[5, [[2, "EEENWWN"], [2, "EENWN"]]], [8, [[3, "EEENWWN"], [3, "EENWN"]]], [10, [[4, "EEENWWN"], [3, "EEENNWWNE"]]]]
+    ]
+  }
+}

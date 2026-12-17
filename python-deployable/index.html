@@ -1,0 +1,1101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adaptive Spider World</title>
+  <style>:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+  --canvas: #fff;
+  --surface: #fff;
+  --soft: #f4f5f4;
+  --ink: #191b19;
+  --muted: #444944;
+  --line: #b9bebb;
+  --grid: #000000;
+  --tile: #fff;
+  --trace: #d8eede;
+  --rock: #737a75;
+  --rock-bg: #e4e7e5;
+  --beacon-bg: #ffe28a;
+  --beacon-ink: #513d00;
+  --green: #185637;
+  --green-bg: #e4f3e8;
+  --green-ink: #18462c;
+  --player-bg: #135435;
+  --player-ink: #fff;
+  --focus: #205ab2;
+  --warning: #783617;
+  --warning-bg: #fff0db;
+  --type-bg: #e4f0ff;
+  --type-ink: #173c68;
+  --repeat-bg: #f0eaff;
+  --repeat-ink: #4b2e85;
+  --call-bg: #ffedd5;
+  --call-ink: #593409;
+  --row-action: #ffffffd9;
+  color: var(--ink);
+  background: var(--canvas);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #000000;
+  --surface: #000000;
+  --soft: #111513;
+  --ink: #fff;
+  --muted: #dce0dd;
+  --line: #787c79;
+  --grid: #ffffff;
+  --tile: #000000;
+  --trace: #143823;
+  --rock: #c2c7c4;
+  --rock-bg: #292d2b;
+  --beacon-bg: #ffdf76;
+  --beacon-ink: #211900;
+  --green: #a8ecc0;
+  --green-bg: #14321e;
+  --green-ink: #c3f6d1;
+  --player-bg: #b8f5d0;
+  --player-ink: #071a10;
+  --focus: #a5d5ff;
+  --warning: #ffd2a7;
+  --warning-bg: #321d0e;
+  --type-bg: #13253a;
+  --type-ink: #e0efff;
+  --repeat-bg: #251946;
+  --repeat-ink: #ecdeff;
+  --call-bg: #392811;
+  --call-ink: #ffe5ba;
+  --row-action: #ffffff20;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 300px; }
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.site-header { background: var(--canvas); border-bottom: 1px solid var(--line); }
+.header-inner { max-width: 1120px; margin: 0 auto; padding: 10px 22px; display: flex; gap: 9px; align-items: center; }
+.brand { font-size: 16px; letter-spacing: -.018em; font-weight: 750; }
+.theme-control { margin-left: auto; color: var(--muted); display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.theme-control select { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 5px; }
+main { width: min(100%, 1120px); margin: 0 auto; padding: 25px 22px 40px; }
+.level-header { display: flex; justify-content: space-between; align-items: end; gap: 14px; margin-bottom: 16px; }
+h1 { font-size: clamp(30px, 4vw, 40px); line-height: 1.02; letter-spacing: -.042em; margin: 0 0 8px; }
+#objective { color: var(--muted); font-size: 15px; margin: 0; line-height: 1.42; }
+.level-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.level-tag { display: inline-block; white-space: nowrap; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 4px; font-size: 12px; font-weight: 650; padding: 4px 7px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, .86fr); align-items: start; gap: 20px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px; min-width: 0; }
+.board {
+  display: grid; grid-template: repeat(var(--board-size), 1fr) / repeat(var(--board-size), 1fr);
+  gap: 1px; padding: 1px; background: var(--grid); aspect-ratio: 1;
+  width: min(100%, 510px); margin: 0 auto;
+}
+.cell { position: relative; display: grid; place-content: center; background: var(--tile); min-width: 0; min-height: 0; font-size: clamp(12px, 2.2vw, 22px); font-weight: 800; line-height: 1; }
+.board[data-size="10"] .cell { font-size: clamp(11px, 2vw, 19px); }
+.cell.trace { background: var(--trace); }
+.cell.rock { background: var(--rock-bg); }
+.cell.rock::before { content: ''; width: clamp(9px, 2.4vw, 23px); aspect-ratio: 1.38; background: var(--rock); border-radius: 4px 6px 4px 5px; transform: rotate(-12deg); }
+.cell.blocked { outline: 2px solid var(--warning); outline-offset: -2px; }
+.cell.dock { color: var(--green); }
+.cell.beacon { color: var(--beacon-ink); }
+.cell.lit { color: var(--player-ink); background: var(--trace); }
+.symbol.beacon, .legend-beacon { display: inline-grid; place-items: center; background: var(--beacon-bg); border-radius: 50%; }
+.symbol.beacon { width: 1.5em; aspect-ratio: 1; }
+.lit .symbol.beacon { background: var(--player-bg); }
+.spider { background: var(--player-bg); color: var(--player-ink); position: absolute; z-index: 1; inset: 16%; border-radius: 33%; display: grid; place-items: center; }
+.legend { margin: 11px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { font-style: normal; font-weight: 800; width: 16px; text-align: center; line-height: 16px; }
+.legend-player { background: var(--player-bg); color: var(--player-ink); border-radius: 4px; }
+.legend-beacon { color: var(--beacon-ink); }
+.legend-dock { color: var(--green); }
+.legend-rock { color: var(--rock); }
+.feedback { margin: 12px auto 0; max-width: 510px; background: var(--soft); color: var(--muted); padding: 9px 10px; border-radius: 4px; font-size: 14px; line-height: 1.43; min-height: 38px; }
+.feedback.success { background: var(--green-bg); color: var(--green-ink); }
+.feedback.retry { background: var(--warning-bg); color: var(--warning); }
+.feedback p { margin: 0; }
+.feedback p + p { margin-top: 4px; font-size: 13px; }
+h2, h3 { margin: 0; letter-spacing: -.018em; }
+h2 { font-size: 19px; }
+h3 { font-size: 15px; }
+.panel-heading, .program-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin: 0 0 8px; }
+.count { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.palette { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 16px; }
+.block-tint { background: var(--type-bg); color: var(--type-ink); }
+.block-tint.repeat { --type-bg: var(--repeat-bg); --type-ink: var(--repeat-ink); }
+.block-tint.call { --type-bg: var(--call-bg); --type-ink: var(--call-ink); }
+.palette-block { padding: 7px 8px; min-height: 37px; border: 1px solid var(--line); border-radius: 5px; font-size: 13px; font-weight: 650; }
+.palette-block:hover:enabled, .row-action:hover:enabled { filter: brightness(1.13); }
+.block-icon { font-weight: 800; margin-right: 3px; }
+.tabs { display: flex; align-items: center; gap: 3px; border-bottom: 1px solid var(--line); margin-bottom: 7px; }
+.tabs button { border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 650; padding: 7px 8px; border-bottom: 2px solid transparent; }
+.tabs button[aria-pressed="true"] { color: var(--green); border-color: var(--green); }
+.tab-explainer { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.program { min-height: 218px; max-height: 460px; overflow: auto; background: var(--soft); border: 1px solid var(--line); padding: 8px; border-radius: 4px; }
+.stack { display: grid; gap: 5px; min-width: 0; }
+.block-card { min-width: 0; border-radius: 4px; }
+.block-row { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 8px; min-height: 37px; }
+.block-label { font-size: 13px; font-weight: 700; }
+.row-actions { display: flex; gap: 3px; margin-left: auto; }
+.row-action { border: 0; background: var(--row-action); color: inherit; width: 27px; height: 27px; border-radius: 3px; font-weight: 700; }
+.block-row select { background: var(--surface); border: 1px solid var(--line); padding: 3px; color: inherit; border-radius: 3px; }
+.block-card .stack { margin: 0 6px 6px 9px; padding: 4px; border-left: 2px solid var(--repeat-ink); }
+.insert { color: var(--muted); border: 1px dashed var(--line); background: var(--surface); border-radius: 4px; padding: 8px 5px; width: 100%; font-size: 12px; min-height: 34px; text-align: center; }
+.insert[aria-pressed="true"], .insert.drag-over { color: var(--green-ink); border-color: var(--green); background: var(--green-bg); }
+.controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.primary, .light, .next { padding: 6px 10px; min-height: 36px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; font-weight: 680; }
+.primary { color: var(--player-ink); background: var(--player-bg); border-color: var(--player-bg); }
+.primary:hover:enabled, .next:hover:enabled { filter: brightness(1.12); }
+.primary span { margin-right: 3px; font-size: .84em; }
+.light { background: var(--surface); }
+.light:hover:enabled { background: var(--soft); }
+.help { min-height: 30px; padding: 4px 7px; }
+.next { margin-left: auto; background: var(--green-bg); color: var(--green-ink); border-color: var(--line); }
+.prediction { margin: 14px 0 0; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding: 10px 1px 0; }
+summary { cursor: pointer; width: fit-content; color: var(--muted); font-weight: 650; }
+.prediction p { margin: 8px 0; max-width: 76ch; line-height: 1.5; }
+.prediction table { border-collapse: collapse; margin: 9px 0 5px; font-variant-numeric: tabular-nums; }
+.prediction th, .prediction td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+.prediction tr.selected { background: var(--green-bg); color: var(--green-ink); }
+dialog { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 18px; color: var(--ink); max-width: min(430px, calc(100vw - 28px)); }
+dialog::backdrop { background: #1b211ec4; }
+dialog li, dialog p { line-height: 1.48; color: var(--muted); font-size: 14px; }
+dialog ol { padding-left: 20px; }
+dialog li + li { margin-top: 4px; }
+@media (max-width: 740px) {
+  .workspace { grid-template-columns: 1fr; gap: 11px; }
+  .level-header { align-items: start; flex-direction: column; gap: 7px; }
+  main { padding: 19px 10px 24px; max-width: 550px; }
+  .header-inner { padding: 8px 10px; }
+  .panel { padding: 10px; }
+  .program { min-height: 133px; }
+  .cell { font-size: clamp(12px, 4vw, 20px); }
+  .board[data-size="10"] .cell { font-size: clamp(11px, 3.6vw, 18px); }
+}
+</style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="brand">Adaptive Spider World</span>
+      <label class="theme-control" for="theme">
+        Theme
+        <select id="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <section class="level-header" aria-labelledby="level-title">
+      <div>
+        <h1 id="level-title">Level 1</h1>
+        <p id="objective"></p>
+      </div>
+      <div id="level-tags" class="level-tags" aria-label="Level skill and difficulty"></div>
+    </section>
+
+    <div id="play-area" class="workspace">
+      <section class="panel board-panel" aria-label="Puzzle board">
+        <div id="board" class="board" aria-label="Puzzle grid" role="img"></div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="legend-player">↑</i> Spider</span>
+          <span><i class="legend-beacon">1</i> Beacon</span>
+          <span><i class="legend-dock">◆</i> Dock</span>
+          <span><i class="legend-rock">▪</i> Rock</span>
+        </div>
+        <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel editor-panel" aria-labelledby="editor-title">
+        <div class="panel-heading">
+          <h2 id="editor-title">Blocks</h2>
+          <button id="help-button" class="light help" type="button" aria-label="How to play">? Help</button>
+        </div>
+        <div id="palette" class="palette" aria-label="Available blocks"></div>
+        <div class="program-heading">
+          <h3 id="program-label">My program</h3>
+          <span id="block-count" class="count"></span>
+        </div>
+        <div id="program-tabs" class="tabs" aria-label="Program sections" hidden>
+          <button type="button" data-tab="main" aria-pressed="true">My program</button>
+          <button type="button" data-tab="trail" aria-pressed="false">Trail procedure</button>
+        </div>
+        <p id="tab-explainer" class="tab-explainer" hidden></p>
+        <div id="program" class="program" aria-label="Program blocks"></div>
+        <div class="controls">
+          <button type="button" id="run-button" class="primary"><span aria-hidden="true">▶</span> Run</button>
+          <button type="button" id="clear-button" class="light">Clear blocks</button>
+          <button type="button" id="next-button" class="next" hidden>Next level <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+    </div>
+    <details id="prediction-panel" class="prediction">
+      <summary>How this level was picked</summary>
+      <div id="prediction-content"></div>
+    </details>
+  </main>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <h2 id="help-title">How to play</h2>
+    <ol>
+      <li>Click or drag blocks into your program.</li>
+      <li>Run the blocks. The spider starts facing up.</li>
+      <li>Light the beacons in order, then stop on the diamond.</li>
+    </ol>
+    <p>Put blocks inside Repeat to reuse them. To use a procedure, build a route in Trail, then add Call Trail to your program.</p>
+    <form method="dialog"><button type="submit" class="primary">Back to the game</button></form>
+  </dialog>
+  <script>
+const CONFIG = {"curriculum":{"stages":[{"size":5,"minutes":0,"solves":0,"maxTier":0,"target":0.83},{"size":6,"minutes":6,"solves":4,"maxTier":1,"target":0.81},{"size":7,"minutes":13,"solves":8,"maxTier":1,"target":0.79},{"size":8,"minutes":21,"solves":12,"maxTier":2,"target":0.77},{"size":9,"minutes":30,"solves":16,"maxTier":2,"target":0.75},{"size":10,"minutes":40,"solves":20,"maxTier":2,"target":0.73}],"unlocks":{"loops":{"minutes":4,"prerequisite":"movement","solves":3},"procedures":{"minutes":14,"prerequisite":"loops","solves":4}},"routes":{"movement":[[[5,[[1,"NN"],[1,"EEN"],[1,"EENN"]]],[7,[[1,"EEEN"],[1,"EEENN"]]],[9,[[1,"EEEEEN"],[1,"EEEENNN"]]]],[[5,[[1,"EEESW"],[1,"EEESSW"]]],[7,[[1,"EEEENNW"],[1,"EEEENNWNN"]]],[10,[[1,"EEEEENNWWNN"],[1,"EEEEEENNWNNW"]]]],[[5,[[1,"EEESSWW"],[1,"EEESSWWSS"]]],[8,[[1,"EEEEESSSWWWWSS"],[1,"EEEEEEESSWWWWWWSS"]]],[10,[[1,"EEEEEEEESSWWWWWWWSSSEEEEEESS"],[1,"EEEEEEEEESSWWWWWWWWSSSEEEEEEESS"]]]]],"loops":[[[5,[[2,"EN"],[2,"EEN"]]],[7,[[2,"EEEN"],[2,"EENN"]]],[9,[[3,"EEN"],[3,"ENN"]]]],[[5,[[2,"EENN"],[2,"ENEN"]]],[7,[[3,"EEN"],[3,"EENN"]]],[9,[[4,"EENN"],[4,"EENWN"]]]],[[5,[[2,"EENWN"],[2,"NNESE"]]],[8,[[3,"EENWN"],[3,"NNESE"]]],[10,[[4,"EEENWWN"],[3,"EEENWWNN"]]]]],"procedures":[[[5,[[2,"EN"],[2,"EEN"]]],[8,[[2,"EENN"],[2,"ENEN"]]]],[[5,[[2,"EENN"],[2,"EENWN"]]],[7,[[2,"EEENN"],[2,"EEENWWN"]]],[9,[[3,"EENN"],[3,"EEENWWN"]]]],[[5,[[2,"EEENWWN"],[2,"EENWN"]]],[8,[[3,"EEENWWN"],[3,"EENWN"]]],[10,[[4,"EEENWWN"],[3,"EEENNWWNE"]]]]]}},"tutor":{"skills":{"movement":{"initial":0.3,"guess":[0.55,0.36,0.23],"slip":[0.07,0.11,0.18],"learn":[0.07,0.12,0.15]},"loops":{"initial":0.2,"guess":[0.47,0.32,0.2],"slip":[0.08,0.13,0.2],"learn":[0.07,0.13,0.16]},"procedures":{"initial":0.17,"guess":[0.43,0.29,0.18],"slip":[0.09,0.14,0.21],"learn":[0.06,0.12,0.15]}},"planner":{"horizon":3,"discount":0.8,"learningWeight":2,"challengeWeight":2,"failureCost":0.045,"retryWeight":0.1,"failureSupport":{"collision":0.045,"beacons":0.04,"dock":0.025,"skill":0.075,"limit":0.055}}}};
+'use strict';
+
+const Tutor = (settings => {
+  const {planner, skills} = settings;
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  function initial(skill) {
+    return skills[skill].initial;
+  }
+
+  function itemModel(board) {
+    const skill = skills[board.skill];
+    const burden = Math.min(0.17, 0.007 * Math.max(0, board.routeSteps - 2) + 0.006 * (board.size - 5));
+    return {
+      guess: clamp(skill.guess[board.tier] - 0.60 * burden, 0.03, 0.80),
+      slip: clamp(skill.slip[board.tier] + 0.38 * burden, 0.02, 0.40),
+      learn: skill.learn[board.tier],
+    };
+  }
+
+  function successProbability(belief, item) {
+    return belief * (1 - item.slip) + (1 - belief) * item.guess;
+  }
+
+  function posterior(belief, item, solved) {
+    const knownLikelihood = solved ? 1 - item.slip : item.slip;
+    const unknownLikelihood = solved ? item.guess : 1 - item.guess;
+    const knownWeight = belief * knownLikelihood;
+    return knownWeight / (knownWeight + (1 - belief) * unknownLikelihood);
+  }
+
+  function update(belief, item, solved) {
+    const inferred = posterior(belief, item, solved);
+    return inferred + (1 - inferred) * item.learn;
+  }
+
+  function supportFor(profile) {
+    const retryGain = profile.gains.length
+      ? profile.gains.reduce((sum, change) => sum + change, 0) / profile.gains.length : null;
+    const failure = profile.lastFirstSolved ? 0 : (planner.failureSupport[profile.lastFailure] ?? 0);
+    return {adjustment: clamp(failure - planner.retryWeight * (retryGain ?? 0), -0.08, 0.12), retryGain};
+  }
+
+  function adjustedTarget(target, support) {
+    return clamp(target + support, 0.60, 0.94);
+  }
+
+  function actionValue(state, board, context, horizon) {
+    const item = itemModel(board);
+    const probability = successProbability(state.belief, item);
+    const afterSuccess = update(state.belief, item, true);
+    const afterFailure = update(state.belief, item, false);
+    const gain = probability * afterSuccess + (1 - probability) * afterFailure - state.belief;
+    const target = adjustedTarget(context.target, state.support);
+    const immediate = planner.learningWeight * gain - planner.challengeWeight * (probability - target) ** 2
+      - planner.failureCost * (1 - probability);
+    const nextBoards = context.actions.filter(option => Math.abs(option.tier - board.tier) <= 1);
+    let value = immediate;
+    if (horizon > 1 && nextBoards.length) {
+      const nextValue = nextState => Math.max(...nextBoards.map(option =>
+        actionValue(nextState, option, context, horizon - 1).value));
+      // Future retry details are unknown. Use a small support response to a failed first run.
+      const continuationAfterSuccess = nextValue({belief: afterSuccess, support: state.support / 2});
+      const continuationAfterFailure = nextValue({belief: afterFailure, support: Math.max(0.04, state.support)});
+      value += planner.discount * (probability * continuationAfterSuccess + (1 - probability) * continuationAfterFailure);
+    }
+    return {board, probability, gain, immediate, value};
+  }
+
+  function rank(state, boards, context, horizon = planner.horizon) {
+    return boards.map(board => actionValue(state, board, context, horizon))
+      .sort((a, b) => b.value - a.value || a.board.tier - b.board.tier);
+  }
+
+  return {initial, itemModel, successProbability, posterior, update, supportFor, adjustedTarget, rank,
+    horizon: planner.horizon};
+})(CONFIG.tutor);
+
+'use strict';
+
+const Game = (curriculum => {
+  const skills = ['movement', 'loops', 'procedures'];
+  const tiers = ['Guided', 'Practice', 'Stretch'];
+  const moves = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const maxBlocks = 48;
+  const maxDepth = 3;
+  const maxActions = 160;
+
+  function same(a, b) {
+    return a[0] === b[0] && a[1] === b[1];
+  }
+
+  function variantsFor(skill, tier, size) {
+    return curriculum.routes[skill][tier].findLast(([minimum]) => size >= minimum)[1];
+  }
+
+  function buildLevel(skill, tier, size, random = Math.random, variant) {
+    const variants = variantsFor(skill, tier, size);
+    const [repeats, motif] = variant ?? variants[Math.floor(random() * variants.length)];
+    const rotation = Math.floor(random() * 4);
+    const reflection = random() < 0.5 ? 1 : -1;
+    const headings = Array.from(motif, step => (rotation + reflection * 'NESW'.indexOf(step) + 4) % 4);
+    const path = [[0, 0]];
+    for (let i = 0; i < repeats; i++) {
+      for (const heading of headings) {
+        const [x, y] = path.at(-1);
+        const [dx, dy] = moves[heading];
+        path.push([x + dx, y + dy]);
+      }
+    }
+    const xs = path.map(point => point[0]);
+    const ys = path.map(point => point[1]);
+    const xOffset = -Math.min(...xs) + Math.floor(random() * (size - Math.max(...xs) + Math.min(...xs)));
+    const yOffset = -Math.min(...ys) + Math.floor(random() * (size - Math.max(...ys) + Math.min(...ys)));
+    const route = path.map(([x, y]) => [x + xOffset, y + yOffset]);
+    const finish = route.length - 1;
+    let markers;
+    if (skill === 'movement') {
+      markers = [Math.floor(finish / 2)];
+      if (tier === 1) markers.push(finish - 1);
+      if (tier === 2) markers = [0.25, 0.5, 0.75, 0.9].map(fraction => Math.floor(finish * fraction));
+    } else {
+      markers = Array.from({length: repeats - 1}, (_, i) => (i + 1) * motif.length);
+      if (tier > 0) markers.unshift(1);
+      if (tier === 2) markers.push(finish - 1);
+    }
+    const free = [];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        if (!route.some(point => same(point, [x, y]))) free.push([x, y]);
+      }
+    }
+    const rocks = [];
+    for (let i = 0; i < size + tier * 3 - 1; i++) {
+      rocks.push(free.splice(Math.floor(random() * free.length), 1)[0]);
+    }
+    const board = {
+      skill, tier, size, start: route[0], dock: route.at(-1), routeSteps: finish,
+      beacons: markers.map(index => route[index]), rocks,
+    };
+    const blocks = [];
+    let facing = 0;
+    function turnTo(heading) {
+      const change = (heading - facing + 4) % 4;
+      if (change === 3) blocks.push({type: 'left'});
+      else for (let i = 0; i < change; i++) blocks.push({type: 'right'});
+      facing = heading;
+    }
+    for (const heading of headings) {
+      turnTo(heading);
+      blocks.push({type: 'forward'});
+    }
+    if (repeats > 1) turnTo(0);
+    const solution = {main: blocks, trail: []};
+    if (skill === 'loops') solution.main = [{type: 'repeat', count: repeats, body: blocks}];
+    if (skill === 'procedures') {
+      solution.main = Array.from({length: repeats}, () => ({type: 'call'}));
+      solution.trail = blocks;
+    }
+    return {board, solution};
+  }
+
+  function blockCount(list) {
+    return list.reduce((total, block) => total + 1 + (block.type === 'repeat' ? blockCount(block.body) : 0), 0);
+  }
+
+  function validate(program) {
+    if (!program.main.length) return 'Add a block to your program first.';
+    if (blockCount(program.main) + blockCount(program.trail) > maxBlocks) return `Use up to ${maxBlocks} blocks.`;
+    function check(list, inTrail, depth) {
+      for (const block of list) {
+        if (block.type === 'repeat') {
+          if (depth >= maxDepth) return `Use up to ${maxDepth} nested Repeat blocks.`;
+          if (!block.body.length) return 'Put a block inside each Repeat before running.';
+          if (block.count < 2 || block.count > 6 || !Number.isInteger(block.count)) return 'Repeat can run 2 to 6 times.';
+          const issue = check(block.body, inTrail, depth + 1);
+          if (issue) return issue;
+        }
+        if (block.type === 'call') {
+          if (inTrail) return 'Put Call Trail in your program outside the Trail definition.';
+          if (!program.trail.length) return 'Add blocks to the Trail tab before you call it.';
+        }
+      }
+      return '';
+    }
+    return check(program.main, false, 0) || check(program.trail, true, 0);
+  }
+
+  function run(board, program) {
+    const invalid = validate(program);
+    if (invalid) return {invalid};
+    let position = board.start;
+    let facing = 0;
+    let visited = 0;
+    let forward = 0;
+    let movingRepeat = false;
+    let movingCalls = 0;
+    let actions = 0;
+    let failure = '';
+    let feedback = '';
+    let blocked = null;
+    const trace = [];
+    const record = () => trace.push({position, facing, visited});
+    record();
+
+    function execute(list) {
+      for (const block of list) {
+        if (failure) return;
+        if (++actions > maxActions) {
+          failure = 'limit';
+          feedback = 'The program ran for a long time. Try fewer blocks or repeats.';
+          return;
+        }
+        if (block.type === 'forward') {
+          const destination = [position[0] + moves[facing][0], position[1] + moves[facing][1]];
+          const edge = destination.some(n => n < 0 || n >= board.size);
+          if (edge || board.rocks.some(rock => same(rock, destination))) {
+            failure = 'collision';
+            blocked = edge ? null : destination;
+            feedback = edge ? 'The spider reached the edge. Turn before moving off the grid.' : 'The spider hit a rock. Try a turn or a different route.';
+            return;
+          }
+          forward++;
+          position = destination;
+          if (visited < board.beacons.length && same(position, board.beacons[visited])) visited++;
+          record();
+        } else if (block.type === 'left' || block.type === 'right') {
+          facing = (facing + (block.type === 'left' ? 3 : 1)) % 4;
+          record();
+        } else if (block.type === 'repeat') {
+          let movingIterations = 0;
+          for (let i = 0; i < block.count && !failure; i++) {
+            const before = forward;
+            execute(block.body);
+            if (!failure && forward > before) movingIterations++;
+          }
+          if (movingIterations >= 2) movingRepeat = true;
+        } else if (block.type === 'call') {
+          const before = forward;
+          execute(program.trail);
+          if (!failure && forward > before) movingCalls++;
+        }
+      }
+    }
+
+    execute(program.main);
+    const requiresConcept = board.skill !== 'movement';
+    const usedConcept = board.skill === 'loops' ? movingRepeat : movingCalls >= 2;
+    if (!failure) {
+      if (visited < board.beacons.length) {
+        failure = 'beacons';
+        feedback = `Light beacon ${visited + 1} next. Follow the numbers in order.`;
+      } else if (!same(position, board.dock)) {
+        failure = 'dock';
+        feedback = 'All beacons are lit. Finish on the dock.';
+      } else if (requiresConcept && !usedConcept) {
+        failure = 'skill';
+        feedback = board.skill === 'loops' ? 'Use Repeat to move in at least two iterations.' : 'Add a route to Trail and call it at least twice.';
+      }
+    }
+    const solved = !failure;
+    const achieved = visited + Number(requiresConcept && usedConcept) + Number(solved);
+    const total = board.beacons.length + Number(requiresConcept) + 1;
+    return {solved, failure, feedback: feedback || 'Puzzle solved!', trace, blocked, visited, achieved, total, progress: achieved / total};
+  }
+
+  function playClock(start) {
+    const idleLimit = 90_000;
+    let lastAction = null;
+    let checkpoint = start;
+
+    function accrue(now, visible) {
+      const elapsed = visible && lastAction !== null
+        ? Math.max(0, Math.min(now, lastAction + idleLimit) - checkpoint) : 0;
+      checkpoint = now;
+      return elapsed / 1000;
+    }
+
+    return {
+      interact(now, visible) {
+        const seconds = accrue(now, visible);
+        if (visible) lastAction = now;
+        return seconds;
+      },
+      pause(now, wasVisible) {
+        const seconds = accrue(now, wasVisible);
+        lastAction = null;
+        return seconds;
+      },
+    };
+  }
+
+  function emptyHistory() {
+    return {
+      skills: Object.fromEntries(skills.map(skill => [skill, {
+        mastery: Tutor.initial(skill), completed: 0, lastAt: 0, tier: null, lastFailure: '',
+        lastFirstSolved: false, gains: [], seen: [],
+      }])),
+      completed: 0, activeSeconds: 0,
+    };
+  }
+
+  function signature(board) {
+    return JSON.stringify([board.size, board.start, board.dock, board.beacons]);
+  }
+
+  function observeFirst(history, board, solved) {
+    const profile = history.skills[board.skill];
+    profile.mastery = Tutor.update(profile.mastery, Tutor.itemModel(board), solved);
+  }
+
+  function archive(history, round) {
+    const profile = history.skills[round.board.skill];
+    profile.lastFirstSolved = round.first.solved;
+    if (round.isSolved) {
+      profile.completed++;
+      history.completed++;
+    }
+    if (round.lastFailure) profile.lastFailure = round.lastFailure;
+    if (round.attempts > 1) {
+      profile.gains.push(round.last.progress - round.first.progress);
+      if (profile.gains.length > 3) profile.gains.shift();
+    }
+    profile.tier = round.board.tier;
+    profile.lastAt = round.number;
+    profile.seen.push(signature(round.board));
+    if (profile.seen.length > 12) profile.seen.shift();
+  }
+
+  function stageFor(history) {
+    return curriculum.stages.findLast(stage => history.completed >= stage.solves && history.activeSeconds >= stage.minutes * 60);
+  }
+
+  function unlockedSkills(history) {
+    return skills.filter(skill => {
+      const gate = curriculum.unlocks[skill];
+      return !gate || (history.activeSeconds >= gate.minutes * 60 && history.skills[gate.prerequisite].completed >= gate.solves);
+    });
+  }
+
+  function focusFor(history, unlocked) {
+    const newSkill = unlocked.findLast(skill => skill !== 'movement' && history.skills[skill].completed < 4);
+    return newSkill || unlocked.reduce((oldest, skill) => history.skills[skill].lastAt < history.skills[oldest].lastAt ? skill : oldest);
+  }
+
+  function planningContext(history, skill, stage) {
+    const profile = history.skills[skill];
+    const minimum = stage.maxTier === 2 && profile.completed >= 3 ? 1 : 0;
+    const allowed = tiers.map((_, tier) => tier).filter(tier => tier >= minimum && tier <= stage.maxTier);
+    const eligible = profile.tier === null ? [0] : allowed.filter(tier => Math.abs(tier - profile.tier) <= 1);
+    const actions = allowed.flatMap(tier => {
+      const steps = new Set(variantsFor(skill, tier, stage.size).map(([repeat, motif]) => repeat * motif.length));
+      return Array.from(steps, routeSteps => ({skill, tier, size: stage.size, routeSteps}));
+    });
+    const support = Tutor.supportFor(profile);
+    return {
+      eligible, profile, support,
+      state: {belief: profile.mastery, support: support.adjustment},
+      context: {actions, target: stage.target},
+    };
+  }
+
+  function explain(plan, ranked, resumed = false) {
+    const winner = ranked[0];
+    const options = [];
+    const included = new Set();
+    for (const option of ranked) {
+      if (included.has(option.board.tier)) continue;
+      included.add(option.board.tier);
+      options.push({tier: option.board.tier, moves: option.board.routeSteps, probability: option.probability, value: option.value});
+    }
+    options.sort((a, b) => a.tier - b.tier);
+    return {
+      setup: resumed ? 'resumed' : plan.profile.tier === null ? 'guided' : 'planned',
+      belief: plan.state.belief, predicted: winner.probability, gain: winner.gain,
+      target: Tutor.adjustedTarget(plan.context.target, plan.state.support),
+      lastFailure: plan.profile.lastFailure, retryGain: plan.support.retryGain, options,
+    };
+  }
+
+  function restoreV2(session) {
+    // Old sessions retain the board, blocks and pace. They lack ordered BKT observations.
+    for (const skill of skills) {
+      const profile = session.history.skills[skill];
+      profile.mastery = Tutor.initial(skill);
+      profile.lastFirstSolved = false;
+      delete profile.wins;
+      delete profile.losses;
+    }
+    delete session.history.recent;
+    const round = session.round;
+    const stage = curriculum.stages.find(candidate => candidate.size === round.board.size);
+    const plan = planningContext(session.history, round.board.skill, stage);
+    round.decision = explain(plan, Tutor.rank(plan.state, [round.board], plan.context), true);
+    if (round.first) observeFirst(session.history, round.board, round.first.solved);
+    session.version = 3;
+    return session;
+  }
+
+  function choose(history, random = Math.random) {
+    const stage = stageFor(history);
+    const unlocked = unlockedSkills(history);
+    const focus = focusFor(history, unlocked);
+    const plan = planningContext(history, focus, stage);
+    const candidates = [];
+    const seen = new Set(plan.profile.seen);
+    for (const tier of plan.eligible) {
+      const variants = variantsFor(focus, tier, stage.size);
+      const offset = Math.floor(random() * variants.length);
+      for (let index = 0; index < variants.length; index++) {
+        const variant = variants[(index + offset) % variants.length];
+        let board;
+        let key;
+        for (let roll = 0; roll < 8; roll++) {
+          ({board} = buildLevel(focus, tier, stage.size, random, variant));
+          key = signature(board);
+          if (!seen.has(key)) break;
+        }
+        seen.add(key);
+        candidates.push(board);
+      }
+    }
+    const ranked = Tutor.rank(plan.state, candidates, plan.context);
+    return {board: ranked[0].board, unlocked, decision: explain(plan, ranked)};
+  }
+
+  return {skills, tiers, maxBlocks, maxDepth, buildLevel, blockCount, run, playClock, emptyHistory, observeFirst, archive,
+    restoreV2, stageFor, choose};
+})(CONFIG.curriculum);
+
+'use strict';
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const key = 'adaptive-spider-world:session:2';
+  const directions = ['↑', '→', '↓', '←'];
+  const labels = {
+    forward: ['↑', 'Forward'], left: ['↶', 'Turn left'], right: ['↷', 'Turn right'],
+    repeat: ['⟳', 'Repeat'], call: ['↪', 'Call Trail'],
+  };
+  const failureNames = {collision: 'hit a rock or the grid edge', beacons: 'missed a beacon',
+    dock: 'missed the dock', skill: 'missed the required loop or procedure', limit: 'reached the run limit'};
+  const objectives = {
+    movement: 'Light the beacons in order, then finish on the dock.',
+    loops: 'Light the beacons and dock. Use Repeat to move in two or more iterations.',
+    procedures: 'Light the beacons and dock. Call the same Trail procedure at least twice.',
+  };
+  const percent = value => `${Math.round(value * 100)}%`;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function newRound(history, number) {
+    return {...Game.choose(history), number, attempts: 0, first: null, last: null,
+      lastFailure: '', isSolved: false, program: {main: [], trail: []}};
+  }
+
+  function restore() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key));
+      if (saved?.round?.board && saved.history?.skills) {
+        if (saved.version === 3) return saved;
+        if (saved.version === 2) return Game.restoreV2(saved);
+      }
+    } catch {
+      // The current page can also run in memory if browser storage is unavailable.
+    }
+    const history = Game.emptyHistory();
+    return {version: 3, history, round: newRound(history, 1)};
+  }
+
+  const session = restore();
+  let round = session.round;
+  let tab = 'main';
+  let destination = round.program.main;
+  let busy = false;
+  let cells = [];
+  const clock = Game.playClock(performance.now());
+  const theme = $('theme');
+  const deviceTheme = matchMedia('(prefers-color-scheme: dark)');
+  const themeKey = 'adaptive-spider-world:theme';
+  try {
+    const preference = localStorage.getItem(themeKey);
+    if (['system', 'light', 'dark'].includes(preference)) theme.value = preference;
+  } catch { /* System remains the default when local storage is unavailable. */ }
+
+  function applyTheme() {
+    document.documentElement.dataset.theme = theme.value === 'system'
+      ? (deviceTheme.matches ? 'dark' : 'light') : theme.value;
+  }
+
+  theme.addEventListener('change', () => {
+    applyTheme();
+    try { localStorage.setItem(themeKey, theme.value); } catch { /* The page keeps the current choice. */ }
+  });
+  deviceTheme.addEventListener('change', applyTheme);
+  applyTheme();
+
+  function save() {
+    try { sessionStorage.setItem(key, JSON.stringify(session)); } catch { /* Play continues in memory. */ }
+  }
+
+  function trackPlay() {
+    session.history.activeSeconds += clock.interact(performance.now(), !document.hidden);
+  }
+
+  for (const event of ['click', 'change', 'dragstart', 'drop']) {
+    $('play-area').addEventListener(event, trackPlay, {capture: true});
+  }
+  document.addEventListener('visibilitychange', () => {
+    session.history.activeSeconds += clock.pause(performance.now(), document.hidden);
+    save();
+  });
+  window.addEventListener('pagehide', () => {
+    session.history.activeSeconds += clock.pause(performance.now(), !document.hidden);
+    save();
+  });
+
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function button(text, className, label, action, focusKey) {
+    const element = node('button', className, text);
+    element.type = 'button';
+    if (label) {
+      element.setAttribute('aria-label', label);
+      element.title = label;
+    }
+    if (focusKey) element.dataset.focus = focusKey;
+    if (action) element.addEventListener('click', action);
+    element.disabled = busy;
+    return element;
+  }
+
+  function paletteTypes() {
+    const types = ['forward', 'left', 'right'];
+    if (round.unlocked.includes('loops')) types.push('repeat');
+    if (round.unlocked.includes('procedures') && tab === 'main') types.push('call');
+    return types;
+  }
+
+  function locate(list, target, depth = 0) {
+    if (list === target) return depth;
+    for (const block of list) {
+      if (block.type !== 'repeat') continue;
+      const found = locate(block.body, target, depth + 1);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+
+  function addBlock(type, list = destination) {
+    if (busy || !paletteTypes().includes(type)) return;
+    const program = round.program;
+    if (Game.blockCount(program.main) + Game.blockCount(program.trail) >= Game.maxBlocks) {
+      showFeedback('The program can hold up to 48 blocks.', 'retry');
+      return;
+    }
+    if (type === 'repeat' && locate(program[tab], list) >= Game.maxDepth) {
+      showFeedback('Pick an outer section before adding another Repeat.', 'retry');
+      return;
+    }
+    list.push(type === 'repeat' ? {type, count: 2, body: []} : {type});
+    destination = type === 'repeat' ? list.at(-1).body : list;
+    edit();
+  }
+
+  function edit() {
+    save();
+    renderEditor();
+  }
+
+  function renderStack(list, path, nestName) {
+    const stack = node('div', 'stack');
+    list.forEach((block, index) => {
+      const prefix = `${path}-${index}`;
+      const card = node('div', `block-card block-tint ${block.type}`);
+      card.dataset.block = block.type;
+      const row = node('div', 'block-row');
+      const [icon, name] = labels[block.type];
+      row.append(node('span', 'block-label', `${icon} ${name}`));
+      if (block.type === 'repeat') {
+        const select = node('select');
+        select.dataset.focus = `${prefix}-count`;
+        select.setAttribute('aria-label', 'Repeat count');
+        select.disabled = busy;
+        for (let i = 2; i <= 6; i++) {
+          const option = node('option', '', `${i} times`);
+          option.value = i;
+          select.append(option);
+        }
+        select.value = block.count;
+        select.addEventListener('change', () => { block.count = Number(select.value); edit(); });
+        row.append(select);
+      }
+      const actions = node('div', 'row-actions');
+      const move = offset => {
+        [list[index], list[index + offset]] = [list[index + offset], list[index]];
+        edit();
+      };
+      const up = button('↑', 'row-action', `Move ${name} up`, () => move(-1), `${prefix}-up`);
+      const down = button('↓', 'row-action', `Move ${name} down`, () => move(1), `${prefix}-down`);
+      const remove = button('×', 'row-action', `Remove ${name}`, () => {
+        list.splice(index, 1);
+        destination = list;
+        edit();
+      }, `${prefix}-remove`);
+      up.disabled = busy || index === 0;
+      down.disabled = busy || index === list.length - 1;
+      actions.append(up, down, remove);
+      row.append(actions);
+      card.append(row);
+      if (block.type === 'repeat') card.append(renderStack(block.body, prefix, 'inside Repeat'));
+      stack.append(card);
+    });
+    const selected = list === destination;
+    const insertText = selected ? `Adding ${nestName} · click a block above` : `Add ${nestName}`;
+    const insert = button(insertText, 'insert', '', () => { destination = list; renderEditor(); }, `${path}-target`);
+    insert.setAttribute('aria-pressed', selected);
+    insert.addEventListener('dragover', event => {
+      if (busy || !event.dataTransfer.types.includes('text/plain')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      insert.classList.add('drag-over');
+    });
+    insert.addEventListener('dragleave', () => insert.classList.remove('drag-over'));
+    insert.addEventListener('drop', event => {
+      event.preventDefault();
+      insert.classList.remove('drag-over');
+      addBlock(event.dataTransfer.getData('text/plain'), list);
+    });
+    stack.append(insert);
+    return stack;
+  }
+
+  function renderEditor() {
+    const focusKey = document.activeElement?.dataset.focus;
+    const palette = $('palette');
+    palette.replaceChildren(...paletteTypes().map(type => {
+      const add = button('', `palette-block block-tint ${type}`, '', () => addBlock(type), `palette-${type}`);
+      add.dataset.add = type;
+      const [symbol, name] = labels[type];
+      const icon = node('span', 'block-icon', symbol);
+      icon.setAttribute('aria-hidden', 'true');
+      add.append(icon, document.createTextNode(name));
+      add.draggable = !busy;
+      add.addEventListener('dragstart', event => {
+        event.dataTransfer.setData('text/plain', type);
+        event.dataTransfer.effectAllowed = 'copy';
+      });
+      return add;
+    }));
+    $('program-tabs').hidden = !round.unlocked.includes('procedures');
+    $('program-label').hidden = !$('program-tabs').hidden;
+    $('program-tabs').querySelectorAll('button').forEach(element => {
+      element.disabled = busy;
+      element.setAttribute('aria-pressed', element.dataset.tab === tab);
+    });
+    $('tab-explainer').hidden = tab !== 'trail';
+    $('tab-explainer').textContent = 'Build Trail once. Call Trail runs these blocks each time you use it.';
+    $('program').replaceChildren(renderStack(round.program[tab], tab, tab === 'main' ? 'to My program' : 'to Trail'));
+    const count = Game.blockCount(round.program.main) + Game.blockCount(round.program.trail);
+    $('block-count').textContent = `${count} ${count === 1 ? 'block' : 'blocks'}`;
+    $('clear-button').disabled = busy || !round.program[tab].length;
+    $('run-button').disabled = busy;
+    const next = $('next-button');
+    next.hidden = !round.last || busy;
+    next.textContent = round.isSolved ? 'Next level →' : 'Try another →';
+    if (focusKey && !busy) {
+      const replacement = Array.from(document.querySelectorAll('[data-focus]')).find(item => item.dataset.focus === focusKey);
+      (replacement && !replacement.disabled ? replacement : $('program').querySelector('.insert[aria-pressed="true"]'))?.focus();
+    }
+  }
+
+  function positionIndex(point) {
+    return point[1] * round.board.size + point[0];
+  }
+
+  function setupBoard() {
+    const board = round.board;
+    const element = $('board');
+    element.style.setProperty('--board-size', board.size);
+    element.dataset.size = board.size;
+    cells = Array.from({length: board.size ** 2}, () => node('div', 'cell'));
+    for (const rock of board.rocks) cells[positionIndex(rock)].classList.add('rock');
+    board.beacons.forEach((point, i) => {
+      const cell = cells[positionIndex(point)];
+      cell.classList.add('beacon');
+      cell.append(node('span', 'symbol beacon', String(i + 1)));
+    });
+    cells[positionIndex(board.dock)].classList.add('dock');
+    cells[positionIndex(board.dock)].append(node('span', 'symbol', '◆'));
+    element.replaceChildren(...cells);
+    const describe = ([x, y]) => `row ${y + 1}, column ${x + 1}`;
+    const beacons = board.beacons.map((point, i) => `beacon ${i + 1} at ${describe(point)}`).join('; ');
+    const rocks = board.rocks.map(describe).join('; ');
+    element.setAttribute('aria-label', `${board.size} by ${board.size} grid. Start at ${describe(board.start)}, facing up. ${beacons}. Dock at ${describe(board.dock)}. Rocks at ${rocks}.`);
+  }
+
+  function draw(result, frame) {
+    const trace = result?.trace || [{position: round.board.start, facing: 0, visited: 0}];
+    const index = frame ?? trace.length - 1;
+    const now = trace[index];
+    $('board').querySelector('.spider')?.remove();
+    for (const cell of cells) cell.classList.remove('trace', 'lit', 'blocked');
+    for (const previous of trace.slice(0, index + 1)) cells[positionIndex(previous.position)].classList.add('trace');
+    for (const beacon of round.board.beacons.slice(0, now.visited)) cells[positionIndex(beacon)].classList.add('lit');
+    if (index === trace.length - 1 && result?.blocked) cells[positionIndex(result.blocked)].classList.add('blocked');
+    cells[positionIndex(now.position)].append(node('span', 'spider', directions[now.facing]));
+  }
+
+  function showFeedback(message, state, detail = '') {
+    const feedback = $('feedback');
+    feedback.className = `feedback ${state || ''}`;
+    feedback.replaceChildren(node('p', '', message));
+    if (detail) feedback.append(node('p', '', detail));
+  }
+
+  function reportRun() {
+    const {last, first, attempts} = round;
+    if (!last) {
+      showFeedback('The spider starts facing up. Add blocks, then click Run.');
+      return;
+    }
+    const gain = first ? last.achieved - first.achieved : 0;
+    const retry = attempts > 1
+      ? ` · ${gain > 0 ? `+${gain} since run 1` : gain < 0 ? `${gain} since run 1` : 'same as run 1'}` : '';
+    showFeedback(last.feedback, last.solved ? 'success' : 'retry', `${last.achieved} of ${last.total} milestones · Run ${attempts}${retry}`);
+  }
+
+  function showPredictions() {
+    const decision = round.decision;
+    const detail = $('prediction-content');
+    const reason = decision.setup === 'resumed' ? 'This puzzle was restored from your previous game version.' :
+      decision.setup === 'guided' ? 'A new skill starts at Guided.' :
+      `The planner chose the highest-scoring route by looking ahead up to ${Tutor.horizon} puzzles.`;
+    const failure = failureNames[decision.lastFailure];
+    const gain = decision.retryGain;
+    const signals = [failure ? `Most recent failure for this skill: ${failure}.` : '',
+      gain === null ? '' : `Average change from first to latest run on retried puzzles: ${gain >= 0 ? '+' : '−'}${percent(Math.abs(gain))} of available milestones.`].filter(Boolean);
+    const table = node('table');
+    const header = table.createTHead().insertRow();
+    for (const name of ['Tier', 'Moves', 'First-run chance', 'Plan value']) header.append(node('th', '', name));
+    const body = table.createTBody();
+    for (const option of decision.options) {
+      const row = body.insertRow();
+      if (option.tier === round.board.tier) row.className = 'selected';
+      for (const value of [Game.tiers[option.tier], String(option.moves), percent(option.probability), option.value.toFixed(3)]) {
+        row.append(node('td', '', value));
+      }
+    }
+    let mastery = `Estimated skill mastery at assignment: ${percent(decision.belief)}.`;
+    if (round.first) mastery += ` After the first graded run: ${percent(session.history.skills[round.board.skill].mastery)}.`;
+    detail.replaceChildren(node('p', '', reason), node('p', '', mastery),
+      node('p', '', `Estimated first-run success: ${percent(decision.predicted)}. Practice target: ${percent(decision.target)}.`));
+    if (signals.length) detail.append(node('p', '', signals.join(' ')));
+    detail.append(table, node('p', '', 'Plan value combines expected skill growth and fit to the practice target. Estimates use provisional BKT parameters.'));
+  }
+
+  function showLevel() {
+    $('level-title').textContent = `Level ${round.number}`;
+    $('objective').textContent = objectives[round.board.skill];
+    const name = round.board.skill[0].toUpperCase() + round.board.skill.slice(1);
+    $('level-tags').replaceChildren(node('span', 'level-tag', name), node('span', 'level-tag', Game.tiers[round.board.tier]),
+      node('span', 'level-tag', `${round.board.size} × ${round.board.size}`));
+    setupBoard();
+    draw(round.last);
+    reportRun();
+    renderEditor();
+    showPredictions();
+  }
+
+  $('run-button').addEventListener('click', () => {
+    if (busy) return;
+    const result = Game.run(round.board, round.program);
+    if (result.invalid) { showFeedback(result.invalid, 'retry'); return; }
+    round.attempts++;
+    if (!round.first) {
+      round.first = {progress: result.progress, achieved: result.achieved, solved: result.solved};
+      Game.observeFirst(session.history, round.board, result.solved);
+    }
+    round.last = result;
+    round.isSolved ||= result.solved;
+    if (result.failure) round.lastFailure = result.failure;
+    save();
+    busy = true;
+    renderEditor();
+    showFeedback('Running your blocks…');
+    draw(result, 0);
+    function finish() {
+      draw(result);
+      busy = false;
+      reportRun();
+      renderEditor();
+      showPredictions();
+      $('run-button').focus({preventScroll: true});
+    }
+    if (reducedMotion.matches || result.trace.length < 2) { finish(); return; }
+    let frame = 0;
+    const interval = setInterval(() => {
+      if (++frame === result.trace.length - 1) { clearInterval(interval); finish(); }
+      else draw(result, frame);
+    }, Math.max(14, Math.min(110, 1250 / result.trace.length)));
+  });
+
+  $('next-button').addEventListener('click', () => {
+    if (busy || !round.last) return;
+    Game.archive(session.history, round);
+    round = newRound(session.history, round.number + 1);
+    session.round = round;
+    tab = 'main';
+    destination = round.program.main;
+    save();
+    showLevel();
+    $('level-title').tabIndex = -1;
+    $('level-title').focus({preventScroll: true});
+  });
+
+  $('clear-button').addEventListener('click', () => {
+    if (busy) return;
+    round.program[tab].length = 0;
+    destination = round.program[tab];
+    edit();
+    $('program').querySelector('.insert').focus();
+  });
+
+  $('program-tabs').addEventListener('click', event => {
+    const nextTab = event.target.closest('button')?.dataset.tab;
+    if (busy || !nextTab || nextTab === tab) return;
+    tab = nextTab;
+    destination = round.program[tab];
+    renderEditor();
+  });
+
+  $('help-button').addEventListener('click', () => $('help-dialog').showModal());
+  save();
+  showLevel();
+})();
+
+  </script>
+</body>
+</html>
