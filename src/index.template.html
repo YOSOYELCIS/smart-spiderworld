@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adaptive Spider World</title>
+  <style>/* STYLES */</style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="brand">Adaptive Spider World</span>
+      <label class="theme-control" for="theme">
+        Theme
+        <select id="theme">
+          <option value="system">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main id="start-screen">
+    <section class="panel start-panel" aria-labelledby="start-title">
+      <h1 id="start-title">Program the spider</h1>
+      <p>Arrange blocks to light the beacons and reach the dock.</p>
+      <button type="button" id="start-button" class="primary">Start Game</button>
+    </section>
+  </main>
+
+  <main id="game-screen" hidden>
+    <section class="level-header" aria-labelledby="level-title">
+      <div>
+        <h1 id="level-title" tabindex="-1">Level 1</h1>
+        <p id="objective"></p>
+        <p id="stage-progress" class="stage-progress"></p>
+      </div>
+      <div id="level-tags" class="level-tags" aria-label="Level skill and difficulty"></div>
+    </section>
+
+    <div id="play-area" class="workspace">
+      <section class="panel board-panel" aria-label="Puzzle board">
+        <div id="board" class="board" aria-label="Puzzle grid" role="img"></div>
+        <div class="legend" aria-hidden="true">
+          <span><i class="legend-player">↑</i> Spider</span>
+          <span><i class="legend-beacon">1</i> Beacon</span>
+          <span><i class="legend-dock">◆</i> Dock</span>
+          <span><i class="legend-rock">▪</i> Rock</span>
+        </div>
+        <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="panel editor-panel" aria-labelledby="editor-title">
+        <div class="panel-heading">
+          <h2 id="editor-title">Blocks</h2>
+          <button id="help-button" class="light help" type="button" aria-label="How to play">? Help</button>
+        </div>
+        <div id="palette" class="palette" aria-label="Available blocks"></div>
+        <div class="program-heading">
+          <h3 id="program-label">My program</h3>
+          <span id="block-count" class="count"></span>
+        </div>
+        <div id="program-tabs" class="tabs" aria-label="Program sections" hidden>
+          <button type="button" data-tab="main" aria-pressed="true">My program</button>
+          <button type="button" data-tab="trail" aria-pressed="false">Trail procedure</button>
+        </div>
+        <p id="tab-explainer" class="tab-explainer" hidden></p>
+        <div id="program" class="program" aria-label="Program blocks"></div>
+        <div class="controls">
+          <button type="button" id="run-button" class="primary"><span aria-hidden="true">▶</span> Run</button>
+          <button type="button" id="reset-button" class="light">Reset Spider</button>
+          <button type="button" id="clear-button" class="light">Clear blocks</button>
+          <button type="button" id="next-button" class="next" hidden>Next level <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+    </div>
+    <details id="prediction-panel" class="prediction">
+      <summary>How this level was picked</summary>
+      <div id="prediction-content"></div>
+    </details>
+  </main>
+
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <h2 id="help-title">How to play</h2>
+    <ol>
+      <li>Click or drag blocks into your program.</li>
+      <li>Run the blocks. The spider starts facing up.</li>
+      <li>Light the beacons in order, then stop on the diamond.</li>
+    </ol>
+    <p>Put blocks inside Repeat to reuse them. To use a procedure, build a route in Trail, then add Call Trail to your program.</p>
+    <form method="dialog"><button type="submit" class="primary">Back to the game</button></form>
+  </dialog>
+  <script>
+/* SCRIPTS */
+  </script>
+</body>
+</html>
