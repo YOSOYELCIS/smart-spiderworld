@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id);
   const key = 'adaptive-spider-world:session:2';
   const directions = ['↑', '→', '↓', '←'];
+  const orientations = ['north', 'east', 'south', 'west'];
   const labels = {
     forward: ['↑', 'Forward'], left: ['↶', 'Turn left'], right: ['↷', 'Turn right'],
     repeat: ['⟳', 'Repeat'], call: ['↪', 'Call Trail'],
@@ -20,7 +21,7 @@
 
   function newRound(history, number) {
     return {...Game.choose(history), number, attempts: 0, first: null, last: null,
-      lastFailure: '', isSolved: false, program: {main: [], trail: []}};
+      lastFailure: '', isSolved: false, showStart: false, elapsedSeconds: 0, program: {main: [], trail: []}};
   }
 
   function restore() {
@@ -34,7 +35,7 @@
       // The current page can also run in memory if browser storage is unavailable.
     }
     const history = Game.emptyHistory();
-    return {version: 3, history, round: newRound(history, 1)};
+    return {version: 3, started: false, history, round: newRound(history, 1)};
   }
 
   const session = restore();
@@ -43,7 +44,7 @@
   let destination = round.program.main;
   let busy = false;
   let cells = [];
-  const clock = Game.playClock(performance.now());
+  const clock = Game.puzzleClock();
   const theme = $('theme');
   const deviceTheme = matchMedia('(prefers-color-scheme: dark)');
   const themeKey = 'adaptive-spider-world:theme';
@@ -52,9 +53,18 @@
     if (['system', 'light', 'dark'].includes(preference)) theme.value = preference;
   } catch { /* System remains the default when local storage is unavailable. */ }
 
+  function applySpriteTheme(spider) {
+    const image = spider.querySelector('img');
+    const suffix = document.documentElement.dataset.theme === 'dark' ? '' : '-negative';
+    const source = `./assets/spider_${orientations[spider.dataset.facing]}${suffix}.webp`;
+    if (image.getAttribute('src') !== source) image.src = source;
+  }
+
   function applyTheme() {
     document.documentElement.dataset.theme = theme.value === 'system'
       ? (deviceTheme.matches ? 'dark' : 'light') : theme.value;
+    const spider = $('board').querySelector('.spider');
+    if (spider) applySpriteTheme(spider);
   }
 
   theme.addEventListener('change', () => {
@@ -64,25 +74,32 @@
   deviceTheme.addEventListener('change', applyTheme);
   applyTheme();
 
-  function save() {
+  function persist() {
     try { sessionStorage.setItem(key, JSON.stringify(session)); } catch { /* Play continues in memory. */ }
   }
 
-  function trackPlay() {
-    session.history.activeSeconds += clock.interact(performance.now(), !document.hidden);
+  function pausePuzzleClock(now = performance.now()) {
+    round.elapsedSeconds = (round.elapsedSeconds ?? 0) + clock.stop(now);
   }
 
-  for (const event of ['click', 'change', 'dragstart', 'drop']) {
-    $('play-area').addEventListener(event, trackPlay, {capture: true});
+  function resumePuzzleClock() {
+    if (!$('game-screen').hidden && !document.hidden && !busy && !round.isSolved) {
+      clock.start(performance.now());
+    }
   }
-  document.addEventListener('visibilitychange', () => {
-    session.history.activeSeconds += clock.pause(performance.now(), document.hidden);
-    save();
-  });
+
+  function save() {
+    pausePuzzleClock();
+    persist();
+    resumePuzzleClock();
+  }
+
+  document.addEventListener('visibilitychange', save);
   window.addEventListener('pagehide', () => {
-    session.history.activeSeconds += clock.pause(performance.now(), !document.hidden);
-    save();
+    pausePuzzleClock();
+    persist();
   });
+  window.addEventListener('pageshow', resumePuzzleClock);
 
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -235,6 +252,7 @@
     $('block-count').textContent = `${count} ${count === 1 ? 'block' : 'blocks'}`;
     $('clear-button').disabled = busy || !round.program[tab].length;
     $('run-button').disabled = busy;
+    $('reset-button').disabled = busy;
     const next = $('next-button');
     next.hidden = !round.last || busy;
     next.textContent = round.isSolved ? 'Next level →' : 'Try another →';
@@ -278,7 +296,25 @@
     for (const previous of trace.slice(0, index + 1)) cells[positionIndex(previous.position)].classList.add('trace');
     for (const beacon of round.board.beacons.slice(0, now.visited)) cells[positionIndex(beacon)].classList.add('lit');
     if (index === trace.length - 1 && result?.blocked) cells[positionIndex(result.blocked)].classList.add('blocked');
-    cells[positionIndex(now.position)].append(node('span', 'spider', directions[now.facing]));
+    const spider = node('span', 'spider');
+    spider.dataset.facing = String(now.facing);
+    const fallback = node('span', '', directions[now.facing]);
+    const image = node('img', 'spider-image');
+    image.alt = '';
+    image.hidden = true;
+    image.addEventListener('load', () => {
+      spider.classList.add('has-image');
+      image.hidden = false;
+      fallback.hidden = true;
+    });
+    image.addEventListener('error', () => {
+      spider.classList.remove('has-image');
+      image.hidden = true;
+      fallback.hidden = false;
+    });
+    spider.append(fallback, image);
+    applySpriteTheme(spider);
+    cells[positionIndex(now.position)].append(spider);
   }
 
   function showFeedback(message, state, detail = '') {
@@ -290,6 +326,10 @@
 
   function reportRun() {
     const {last, first, attempts} = round;
+    if (round.showStart) {
+      showFeedback('Spider back at the starting square, facing up.');
+      return;
+    }
     if (!last) {
       showFeedback('The spider starts facing up. Add blocks, then click Run.');
       return;
@@ -310,6 +350,12 @@
     const gain = decision.retryGain;
     const signals = [failure ? `Most recent failure for this skill: ${failure}.` : '',
       gain === null ? '' : `Average change from first to latest run on retried puzzles: ${gain >= 0 ? '+' : '−'}${percent(Math.abs(gain))} of available milestones.`].filter(Boolean);
+    if (decision.timing) {
+      const {seconds, expected, adjustment} = decision.timing;
+      const effect = adjustment > 0.01 ? 'The planner favored a gentler puzzle.' :
+        adjustment < -0.01 ? 'The planner favored more challenge.' : 'Your pace was near the reference.';
+      signals.push(`Previous puzzle: ${Math.round(seconds)}s of active thinking and editing, with a ${Math.round(expected)}s reference. ${effect}`);
+    }
     const table = node('table');
     const header = table.createTHead().insertRow();
     for (const name of ['Tier', 'Moves', 'First-run chance', 'Plan value']) header.append(node('th', '', name));
@@ -329,14 +375,28 @@
     detail.append(table, node('p', '', 'Plan value combines expected skill growth and fit to the practice target. Estimates use provisional BKT parameters.'));
   }
 
+  function showProgress() {
+    const completed = session.history.completed + Number(round.isSolved);
+    const nextSize = Game.stageFor({completed}).size;
+    let label = `Solved: ${completed}`;
+    if (nextSize > round.board.size) {
+      label += ` · Next grid: ${nextSize} × ${nextSize}`;
+    } else {
+      const upcoming = CONFIG.curriculum.stages.find(stage => stage.size > nextSize);
+      if (upcoming) label += ` · ${upcoming.size} × ${upcoming.size} grid at ${upcoming.solves} solves`;
+    }
+    $('stage-progress').textContent = label;
+  }
+
   function showLevel() {
     $('level-title').textContent = `Level ${round.number}`;
     $('objective').textContent = objectives[round.board.skill];
+    showProgress();
     const name = round.board.skill[0].toUpperCase() + round.board.skill.slice(1);
     $('level-tags').replaceChildren(node('span', 'level-tag', name), node('span', 'level-tag', Game.tiers[round.board.tier]),
       node('span', 'level-tag', `${round.board.size} × ${round.board.size}`));
     setupBoard();
-    draw(round.last);
+    draw(round.showStart ? null : round.last);
     reportRun();
     renderEditor();
     showPredictions();
@@ -344,24 +404,29 @@
 
   $('run-button').addEventListener('click', () => {
     if (busy) return;
+    const submittedAt = performance.now();
     const result = Game.run(round.board, round.program);
     if (result.invalid) { showFeedback(result.invalid, 'retry'); return; }
+    pausePuzzleClock(submittedAt);
     round.attempts++;
     if (!round.first) {
       round.first = {progress: result.progress, achieved: result.achieved, solved: result.solved};
       Game.observeFirst(session.history, round.board, result.solved);
     }
     round.last = result;
+    round.showStart = false;
     round.isSolved ||= result.solved;
     if (result.failure) round.lastFailure = result.failure;
-    save();
     busy = true;
+    save();
     renderEditor();
     showFeedback('Running your blocks…');
     draw(result, 0);
     function finish() {
       draw(result);
       busy = false;
+      resumePuzzleClock();
+      showProgress();
       reportRun();
       renderEditor();
       showPredictions();
@@ -377,15 +442,23 @@
 
   $('next-button').addEventListener('click', () => {
     if (busy || !round.last) return;
+    pausePuzzleClock();
     Game.archive(session.history, round);
     round = newRound(session.history, round.number + 1);
     session.round = round;
     tab = 'main';
     destination = round.program.main;
-    save();
     showLevel();
-    $('level-title').tabIndex = -1;
+    save();
     $('level-title').focus({preventScroll: true});
+  });
+
+  $('reset-button').addEventListener('click', () => {
+    if (busy) return;
+    round.showStart = true;
+    draw();
+    reportRun();
+    save();
   });
 
   $('clear-button').addEventListener('click', () => {
@@ -405,6 +478,18 @@
   });
 
   $('help-button').addEventListener('click', () => $('help-dialog').showModal());
-  save();
-  showLevel();
+
+  const startButton = $('start-button');
+  const hasProgress = round.number > 1 || round.attempts > 0 || (round.elapsedSeconds ?? 0) > 0
+    || round.program.main.length > 0 || round.program.trail.length > 0;
+  if (session.started || hasProgress) startButton.textContent = 'Continue Game';
+  startButton.addEventListener('click', () => {
+    if (!$('game-screen').hidden) return;
+    $('start-screen').hidden = true;
+    $('game-screen').hidden = false;
+    session.started = true;
+    showLevel();
+    save();
+    $('level-title').focus({preventScroll: true});
+  });
 })();

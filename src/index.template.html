@@ -21,11 +21,20 @@
     </div>
   </header>
 
-  <main>
+  <main id="start-screen">
+    <section class="panel start-panel" aria-labelledby="start-title">
+      <h1 id="start-title">Program the spider</h1>
+      <p>Arrange blocks to light the beacons and reach the dock.</p>
+      <button type="button" id="start-button" class="primary">Start Game</button>
+    </section>
+  </main>
+
+  <main id="game-screen" hidden>
     <section class="level-header" aria-labelledby="level-title">
       <div>
-        <h1 id="level-title">Level 1</h1>
+        <h1 id="level-title" tabindex="-1">Level 1</h1>
         <p id="objective"></p>
+        <p id="stage-progress" class="stage-progress"></p>
       </div>
       <div id="level-tags" class="level-tags" aria-label="Level skill and difficulty"></div>
     </section>
@@ -60,6 +69,7 @@
         <div id="program" class="program" aria-label="Program blocks"></div>
         <div class="controls">
           <button type="button" id="run-button" class="primary"><span aria-hidden="true">▶</span> Run</button>
+          <button type="button" id="reset-button" class="light">Reset Spider</button>
           <button type="button" id="clear-button" class="light">Clear blocks</button>
           <button type="button" id="next-button" class="next" hidden>Next level <span aria-hidden="true">→</span></button>
         </div>

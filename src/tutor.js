@@ -10,7 +10,8 @@ const Tutor = (settings => {
 
   function itemModel(board) {
     const skill = skills[board.skill];
-    const burden = Math.min(0.17, 0.007 * Math.max(0, board.routeSteps - 2) + 0.006 * (board.size - 5));
+    const steps = (board.routeSteps + (board.shortestSteps ?? board.routeSteps)) / 2;
+    const burden = Math.min(0.24, 0.007 * Math.max(0, steps - 2) + 0.006 * (board.size - 5));
     return {
       guess: clamp(skill.guess[board.tier] - 0.60 * burden, 0.03, 0.80),
       slip: clamp(skill.slip[board.tier] + 0.38 * burden, 0.02, 0.40),
@@ -34,11 +35,28 @@ const Tutor = (settings => {
     return inferred + (1 - inferred) * item.learn;
   }
 
-  function supportFor(profile) {
+  function recordTiming(board, seconds, solved, reference) {
+    const steps = board.shortestSteps ?? board.routeSteps;
+    const referenceSeconds = 8 + 3 * steps + 5 * board.tier + (board.skill === 'movement' ? 0 : 8);
+    let baseline = 1;
+    if (reference.length >= 2) {
+      const recent = reference.toSorted((a, b) => a - b);
+      const middle = Math.floor(recent.length / 2);
+      const median = recent.length % 2 ? recent[middle] : (recent[middle - 1] + recent[middle]) / 2;
+      baseline = 0.4 + 0.6 * median;
+    }
+    const expected = referenceSeconds * baseline;
+    const ratio = seconds / expected;
+    const adjustment = clamp(planner.solveTimeWeight * Math.log(ratio), solved ? -0.14 : 0, 0.20);
+    return {seconds, expected, adjustment, normalized: clamp(seconds / referenceSeconds, 0.45, 2.5)};
+  }
+
+  function supportFor(profile, timing = null) {
     const retryGain = profile.gains.length
       ? profile.gains.reduce((sum, change) => sum + change, 0) / profile.gains.length : null;
     const failure = profile.lastFirstSolved ? 0 : (planner.failureSupport[profile.lastFailure] ?? 0);
-    return {adjustment: clamp(failure - planner.retryWeight * (retryGain ?? 0), -0.08, 0.12), retryGain};
+    const adjustment = failure - planner.retryWeight * (retryGain ?? 0) + (timing?.adjustment ?? 0);
+    return {adjustment: clamp(adjustment, -0.19, 0.24), retryGain};
   }
 
   function adjustedTarget(target, support) {
@@ -72,6 +90,6 @@ const Tutor = (settings => {
       .sort((a, b) => b.value - a.value || a.board.tier - b.board.tier);
   }
 
-  return {initial, itemModel, successProbability, posterior, update, supportFor, adjustedTarget, rank,
+  return {initial, itemModel, successProbability, posterior, update, recordTiming, supportFor, adjustedTarget, rank,
     horizon: planner.horizon};
 })(CONFIG.tutor);

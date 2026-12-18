@@ -43,6 +43,7 @@ for (const skill of Game.skills) {
         assert.equal(result.progress, 1);
         assert.equal(new Set(board.beacons.map(point => JSON.stringify(point))).size, board.beacons.length);
         assert(board.rocks.every(point => point.every(value => value >= 0 && value < stage.size)));
+        assert(board.shortestSteps > 0 && board.shortestSteps <= board.routeSteps);
         boards++;
       }
     }
@@ -51,23 +52,36 @@ for (const skill of Game.skills) {
 
 const gates = Game.emptyHistory();
 for (const stage of curriculum.stages.slice(1)) {
-  gates.activeSeconds = stage.minutes * 60 - 1;
-  gates.completed = stage.solves;
-  assert(Game.stageFor(gates).size < stage.size);
-  gates.activeSeconds++;
-  gates.completed--;
+  gates.completed = stage.solves - 1;
+  gates.activeSeconds = 100000;
   assert(Game.stageFor(gates).size < stage.size);
   gates.completed++;
+  gates.activeSeconds = 0;
   assert.equal(Game.stageFor(gates).size, stage.size);
 }
+const clock = Game.puzzleClock();
+assert.equal(clock.stop(2_000), 0);
+clock.start(32_000);
+clock.start(55_000);
+assert.equal(clock.stop(232_000), 200);
+assert.equal(clock.stop(600_000), 0);
+clock.start(630_000);
+assert.equal(clock.stop(665_000), 35);
 
-const clock = Game.playClock(0);
-assert.equal(clock.interact(2_000, true), 0);
-assert.equal(clock.interact(32_000, true), 30);
-assert.equal(clock.interact(152_000, true), 90);
-assert.equal(clock.pause(162_000, true), 10);
-assert.equal(clock.pause(600_000, false), 0);
-assert.equal(clock.interact(630_000, true), 0);
+const paceBoard = {skill: 'movement', size: 7, routeSteps: 10, shortestSteps: 8, tier: 1};
+const quick = Tutor.recordTiming(paceBoard, 12, true, []);
+const slow = Tutor.recordTiming(paceBoard, 120, true, []);
+assert(quick.adjustment < -0.10);
+assert(slow.adjustment > 0.17);
+assert.equal(Tutor.recordTiming(paceBoard, 3, false, []).adjustment, 0);
+assert.equal(Tutor.recordTiming(paceBoard, 10000, true, []).adjustment, 0.20);
+assert(Tutor.recordTiming(paceBoard, 120, true, [1.4, 1.5, 1.6]).adjustment < slow.adjustment);
+const neutral = {lastFailure: '', lastFirstSolved: true, gains: []};
+const quickSupport = Tutor.supportFor(neutral, quick).adjustment;
+const slowSupport = Tutor.supportFor(neutral, slow).adjustment;
+const quickPick = Tutor.rank({belief: 0.68, support: quickSupport}, actions, context)[0];
+const slowPick = Tutor.rank({belief: 0.68, support: slowSupport}, actions, context)[0];
+assert(quickPick.board.tier > slowPick.board.tier);
 
 const history = Game.emptyHistory();
 const {board, solution} = Game.buildLevel('movement', 0, 5, random);
@@ -75,11 +89,13 @@ const first = Game.run(board, {main: [{type: 'left'}], trail: []});
 const last = Game.run(board, solution);
 Game.observeFirst(history, board, first.solved);
 const afterFailure = history.skills.movement.mastery;
-Game.archive(history, {board, number: 1, first, last, attempts: 2, isSolved: true, lastFailure: first.failure});
+Game.archive(history, {board, number: 1, first, last, elapsedSeconds: 78, attempts: 2, isSolved: true, lastFailure: first.failure});
 assert.equal(history.skills.movement.mastery, afterFailure);
 assert.equal(history.skills.movement.completed, 1);
 assert.equal(history.skills.movement.lastFailure, 'beacons');
 assert.equal(history.skills.movement.gains[0], 1);
+assert.equal(history.timing.last.seconds, 78);
+assert.equal(history.timing.reference.length, 1);
 assert.equal(history.skills.loops.mastery, Tutor.initial('loops'));
 
 const legacyHistory = Game.emptyHistory();
@@ -101,13 +117,14 @@ assert.equal(selection.board.tier, 0);
 assert.equal(selection.board.size, 5);
 const observed = new Set([5]);
 const concepts = new Set();
+const demo = [];
 for (let number = 1; number <= 800; number++) {
   const result = {solved: true, progress: 1};
   const skill = selection.board.skill;
   concepts.add(skill);
   Game.observeFirst(endless, selection.board, result.solved);
-  endless.activeSeconds += 75;
-  Game.archive(endless, {board: selection.board, number, first: result, last: result, attempts: 1,
+  if (number <= 20) demo.push(selection.board);
+  Game.archive(endless, {board: selection.board, number, first: result, last: result, elapsedSeconds: 12, attempts: 1,
     isSolved: true, lastFailure: ''});
   selection = Game.choose(endless, random);
   observed.add(selection.board.size);
@@ -117,5 +134,11 @@ for (let number = 1; number <= 800; number++) {
 assert.deepEqual([...observed], [5, 6, 7, 8, 9, 10]);
 assert.equal(concepts.size, 3);
 assert.equal(endless.completed, 800);
+assert.equal(demo[16].size, 10);
+assert(demo.slice(9).some(board => board.tier === 2));
+assert(new Set(demo.map(board => board.shape)).size >= 15);
+assert(demo.slice(16).every(board => board.shortestSteps > demo[0].shortestSteps));
+assert(endless.recentShapes.length <= 4);
+assert(endless.timing.reference.length <= 5);
 for (const skill of Game.skills) assert(endless.skills[skill].seen.length <= 12);
-console.log(`Verified Bayes updates, lookahead changes, migration, retries, both pacing gates, ${boards} solutions and 800 adaptive assignments.`);
+console.log(`Verified Bayes updates, lookahead changes, migration, retries, per-puzzle timing, solve-based unlocks, route variety, ${boards} solutions and 800 adaptive assignments.`);

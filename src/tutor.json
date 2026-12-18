@@ -11,6 +11,7 @@
     "challengeWeight": 2,
     "failureCost": 0.045,
     "retryWeight": 0.10,
+    "solveTimeWeight": 0.17,
     "failureSupport": {"collision": 0.045, "beacons": 0.04, "dock": 0.025, "skill": 0.075, "limit": 0.055}
   }
 }

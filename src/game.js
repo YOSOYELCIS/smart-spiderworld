@@ -16,49 +16,173 @@ const Game = (curriculum => {
     return curriculum.routes[skill][tier].findLast(([minimum]) => size >= minimum)[1];
   }
 
+  function pointKey([x, y]) {
+    return `${x},${y}`;
+  }
+
+  function step([x, y], heading) {
+    const [dx, dy] = moves[heading];
+    return [x + dx, y + dy];
+  }
+
+  function routeFor(headings, repeats, size) {
+    const route = [[0, 0]];
+    const seen = new Set(['0,0']);
+    for (let copy = 0; copy < repeats; copy++) {
+      for (const heading of headings) {
+        const point = step(route.at(-1), heading);
+        const key = pointKey(point);
+        if (seen.has(key)) return null;
+        seen.add(key);
+        route.push(point);
+      }
+    }
+    const xs = route.map(([x]) => x);
+    const ys = route.map(([, y]) => y);
+    const width = Math.max(...xs) - Math.min(...xs) + 1;
+    const height = Math.max(...ys) - Math.min(...ys) + 1;
+    if (width > size || height > size) return null;
+    return {route, width, height, left: Math.min(...xs), top: Math.min(...ys)};
+  }
+
+  function randomMotif(length, repeats, size, random) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const headings = [];
+      let position = [0, 0];
+      const seen = new Set(['0,0']);
+      while (headings.length < length) {
+        const options = moves.map((_, heading) => heading).filter(heading => !seen.has(pointKey(step(position, heading))));
+        if (!options.length) break;
+        const straight = headings.at(-1);
+        const heading = options.includes(straight) && random() < 0.42
+          ? straight : options[Math.floor(random() * options.length)];
+        headings.push(heading);
+        position = step(position, heading);
+        seen.add(pointKey(position));
+      }
+      if (headings.length !== length) continue;
+      const turns = headings.filter((heading, i) => i > 0 && heading !== headings[i - 1]).length;
+      if (turns < (repeats === 1 ? 2 : 1) || (repeats === 1 && turns + length + 2 > maxBlocks)) continue;
+      if (routeFor(headings, repeats, size)) return headings;
+    }
+    return null;
+  }
+
+  function routeShape(headings, repeats) {
+    const pattern = Array.from({length: headings.length * repeats}, (_, i) => headings[i % headings.length]);
+    const turns = pattern.slice(1).map((heading, i) => (heading - pattern[i] + 4) % 4);
+    const original = turns.join('');
+    const reflected = turns.map(turn => (4 - turn) % 4).join('');
+    return original < reflected ? original : reflected;
+  }
+
+  function beaconPositions(headings, repeats, tier, count) {
+    if (repeats > 1) {
+      const markers = Array.from({length: repeats - 1}, (_, i) => (i + 1) * headings.length);
+      const turn = headings.findIndex((heading, i) => i > 0 && heading !== headings[i - 1]);
+      if (turn > 0) markers.unshift(turn);
+      if (tier === 2) markers.push(count - 1);
+      return [...new Set(markers)];
+    }
+    const selected = new Set();
+    for (let i = 1; i <= tier + 2; i++) {
+      const ideal = count * i / (tier + 3);
+      const spots = headings.map((_, step) => step).slice(1).filter(step => !selected.has(step));
+      const distance = step => Math.abs(step - ideal) + (headings[step] === headings[step - 1] ? 0.65 : 0);
+      const marker = spots.reduce((best, step) => distance(step) < distance(best) ? step : best);
+      selected.add(marker);
+    }
+    return Array.from(selected).sort((a, b) => a - b);
+  }
+
+  function shortestPath(size, from, to, blocked) {
+    const previous = new Int16Array(size * size).fill(-1);
+    const queue = [from];
+    previous[from] = from;
+    for (let i = 0; i < queue.length; i++) {
+      const here = queue[i];
+      if (here === to) {
+        const path = [here];
+        for (let at = here; at !== from;) {
+          at = previous[at];
+          path.push(at);
+        }
+        return path.reverse();
+      }
+      const x = here % size;
+      const y = Math.floor(here / size);
+      for (const [dx, dy] of moves) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || nx >= size || ny < 0 || ny >= size) continue;
+        const next = ny * size + nx;
+        if (previous[next] !== -1 || blocked.has(next)) continue;
+        previous[next] = here;
+        queue.push(next);
+      }
+    }
+    return [];
+  }
+
+  function placeRocks(route, markers, size, tier, random) {
+    const cells = route.map(([x, y]) => y * size + x);
+    const protectedCells = new Set(cells);
+    const anchors = [0, ...markers, route.length - 1];
+    const free = Array.from({length: size ** 2}, (_, index) => index).filter(index => !protectedCells.has(index));
+    const goal = Math.min(free.length, Math.floor(size ** 2 * (0.20 + tier * 0.055 + random() * 0.09)));
+    const rocks = new Set();
+
+    // Block some shortcuts between beacons while preserving the constructed route.
+    for (let i = 1; i < anchors.length; i++) {
+      const from = anchors[i - 1];
+      const to = anchors[i];
+      while (rocks.size < Math.floor(goal / 2)) {
+        const path = shortestPath(size, cells[from], cells[to], rocks);
+        if (path.length >= to - from + 1) break;
+        const choices = path.filter(index => !protectedCells.has(index));
+        if (!choices.length) break;
+        rocks.add(choices[Math.floor(random() * choices.length)]);
+      }
+    }
+
+    const clusterChance = random();
+    const adjacent = index => {
+      const x = index % size;
+      const y = Math.floor(index / size);
+      return moves.some(([dx, dy]) => x + dx >= 0 && x + dx < size
+        && y + dy >= 0 && y + dy < size && rocks.has((y + dy) * size + x + dx));
+    };
+    while (rocks.size < goal) {
+      const available = free.filter(index => !rocks.has(index));
+      const cluster = random() < clusterChance ? available.filter(adjacent) : [];
+      const choices = cluster.length ? cluster : available;
+      rocks.add(choices[Math.floor(random() * choices.length)]);
+    }
+    let shortestSteps = 0;
+    for (let i = 1; i < anchors.length; i++) {
+      shortestSteps += shortestPath(size, cells[anchors[i - 1]], cells[anchors[i]], rocks).length - 1;
+    }
+    return {rocks: Array.from(rocks, index => [index % size, Math.floor(index / size)]), shortestSteps};
+  }
+
   function buildLevel(skill, tier, size, random = Math.random, variant) {
     const variants = variantsFor(skill, tier, size);
     const [repeats, motif] = variant ?? variants[Math.floor(random() * variants.length)];
     const rotation = Math.floor(random() * 4);
     const reflection = random() < 0.5 ? 1 : -1;
-    const headings = Array.from(motif, step => (rotation + reflection * 'NESW'.indexOf(step) + 4) % 4);
-    const path = [[0, 0]];
-    for (let i = 0; i < repeats; i++) {
-      for (const heading of headings) {
-        const [x, y] = path.at(-1);
-        const [dx, dy] = moves[heading];
-        path.push([x + dx, y + dy]);
-      }
-    }
-    const xs = path.map(point => point[0]);
-    const ys = path.map(point => point[1]);
-    const xOffset = -Math.min(...xs) + Math.floor(random() * (size - Math.max(...xs) + Math.min(...xs)));
-    const yOffset = -Math.min(...ys) + Math.floor(random() * (size - Math.max(...ys) + Math.min(...ys)));
-    const route = path.map(([x, y]) => [x + xOffset, y + yOffset]);
+    const raw = randomMotif(motif.length, repeats, size, random)
+      ?? Array.from(motif, direction => 'NESW'.indexOf(direction));
+    const headings = raw.map(heading => (rotation + reflection * heading + 4) % 4);
+    const shape = routeFor(headings, repeats, size);
+    const xOffset = -shape.left + Math.floor(random() * (size - shape.width + 1));
+    const yOffset = -shape.top + Math.floor(random() * (size - shape.height + 1));
+    const route = shape.route.map(([x, y]) => [x + xOffset, y + yOffset]);
     const finish = route.length - 1;
-    let markers;
-    if (skill === 'movement') {
-      markers = [Math.floor(finish / 2)];
-      if (tier === 1) markers.push(finish - 1);
-      if (tier === 2) markers = [0.25, 0.5, 0.75, 0.9].map(fraction => Math.floor(finish * fraction));
-    } else {
-      markers = Array.from({length: repeats - 1}, (_, i) => (i + 1) * motif.length);
-      if (tier > 0) markers.unshift(1);
-      if (tier === 2) markers.push(finish - 1);
-    }
-    const free = [];
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        if (!route.some(point => same(point, [x, y]))) free.push([x, y]);
-      }
-    }
-    const rocks = [];
-    for (let i = 0; i < size + tier * 3 - 1; i++) {
-      rocks.push(free.splice(Math.floor(random() * free.length), 1)[0]);
-    }
+    const markers = beaconPositions(headings, repeats, tier, finish);
+    const {rocks, shortestSteps} = placeRocks(route, markers, size, tier, random);
     const board = {
-      skill, tier, size, start: route[0], dock: route.at(-1), routeSteps: finish,
-      beacons: markers.map(index => route[index]), rocks,
+      skill, tier, size, start: route[0], dock: route.at(-1), routeSteps: finish, shortestSteps,
+      shape: routeShape(headings, repeats), beacons: markers.map(index => route[index]), rocks,
     };
     const blocks = [];
     let facing = 0;
@@ -186,28 +310,14 @@ const Game = (curriculum => {
     return {solved, failure, feedback: feedback || 'Puzzle solved!', trace, blocked, visited, achieved, total, progress: achieved / total};
   }
 
-  function playClock(start) {
-    const idleLimit = 90_000;
-    let lastAction = null;
-    let checkpoint = start;
-
-    function accrue(now, visible) {
-      const elapsed = visible && lastAction !== null
-        ? Math.max(0, Math.min(now, lastAction + idleLimit) - checkpoint) : 0;
-      checkpoint = now;
-      return elapsed / 1000;
-    }
-
+  function puzzleClock() {
+    let since = null;
     return {
-      interact(now, visible) {
-        const seconds = accrue(now, visible);
-        if (visible) lastAction = now;
-        return seconds;
-      },
-      pause(now, wasVisible) {
-        const seconds = accrue(now, wasVisible);
-        lastAction = null;
-        return seconds;
+      start(now) { since ??= now; },
+      stop(now) {
+        const elapsed = since === null ? 0 : Math.max(0, now - since) / 1000;
+        since = null;
+        return elapsed;
       },
     };
   }
@@ -218,7 +328,7 @@ const Game = (curriculum => {
         mastery: Tutor.initial(skill), completed: 0, lastAt: 0, tier: null, lastFailure: '',
         lastFirstSolved: false, gains: [], seen: [],
       }])),
-      completed: 0, activeSeconds: 0,
+      completed: 0, recentShapes: [], timing: {reference: [], last: null},
     };
   }
 
@@ -238,6 +348,20 @@ const Game = (curriculum => {
       profile.completed++;
       history.completed++;
     }
+    history.timing ??= {reference: [], last: null};
+    if (round.elapsedSeconds > 0) {
+      const timing = Tutor.recordTiming(round.board, round.elapsedSeconds, round.isSolved, history.timing.reference);
+      history.timing.last = timing;
+      if (round.isSolved) {
+        history.timing.reference.push(timing.normalized);
+        if (history.timing.reference.length > 5) history.timing.reference.shift();
+      }
+    }
+    if (round.board.shape) {
+      history.recentShapes ??= [];
+      history.recentShapes.unshift(round.board.shape);
+      history.recentShapes.length = Math.min(history.recentShapes.length, 4);
+    }
     if (round.lastFailure) profile.lastFailure = round.lastFailure;
     if (round.attempts > 1) {
       profile.gains.push(round.last.progress - round.first.progress);
@@ -250,33 +374,34 @@ const Game = (curriculum => {
   }
 
   function stageFor(history) {
-    return curriculum.stages.findLast(stage => history.completed >= stage.solves && history.activeSeconds >= stage.minutes * 60);
+    return curriculum.stages.findLast(stage => history.completed >= stage.solves);
   }
 
   function unlockedSkills(history) {
     return skills.filter(skill => {
       const gate = curriculum.unlocks[skill];
-      return !gate || (history.activeSeconds >= gate.minutes * 60 && history.skills[gate.prerequisite].completed >= gate.solves);
+      return !gate || history.skills[gate.prerequisite].completed >= gate.solves;
     });
   }
 
   function focusFor(history, unlocked) {
-    const newSkill = unlocked.findLast(skill => skill !== 'movement' && history.skills[skill].completed < 4);
+    const newSkill = unlocked.findLast(skill => skill !== 'movement' && history.skills[skill].completed < 3);
     return newSkill || unlocked.reduce((oldest, skill) => history.skills[skill].lastAt < history.skills[oldest].lastAt ? skill : oldest);
   }
 
   function planningContext(history, skill, stage) {
     const profile = history.skills[skill];
-    const minimum = stage.maxTier === 2 && profile.completed >= 3 ? 1 : 0;
+    const minimum = stage.maxTier === 2 && profile.completed >= 2 ? 1 : 0;
     const allowed = tiers.map((_, tier) => tier).filter(tier => tier >= minimum && tier <= stage.maxTier);
     const eligible = profile.tier === null ? [0] : allowed.filter(tier => Math.abs(tier - profile.tier) <= 1);
     const actions = allowed.flatMap(tier => {
       const steps = new Set(variantsFor(skill, tier, stage.size).map(([repeat, motif]) => repeat * motif.length));
       return Array.from(steps, routeSteps => ({skill, tier, size: stage.size, routeSteps}));
     });
-    const support = Tutor.supportFor(profile);
+    const timing = history.timing?.last ?? null;
+    const support = Tutor.supportFor(profile, timing);
     return {
-      eligible, profile, support,
+      eligible, profile, support, timing,
       state: {belief: profile.mastery, support: support.adjustment},
       context: {actions, target: stage.target},
     };
@@ -296,7 +421,7 @@ const Game = (curriculum => {
       setup: resumed ? 'resumed' : plan.profile.tier === null ? 'guided' : 'planned',
       belief: plan.state.belief, predicted: winner.probability, gain: winner.gain,
       target: Tutor.adjustedTarget(plan.context.target, plan.state.support),
-      lastFailure: plan.profile.lastFailure, retryGain: plan.support.retryGain, options,
+      lastFailure: plan.profile.lastFailure, retryGain: plan.support.retryGain, timing: plan.timing, options,
     };
   }
 
@@ -326,26 +451,30 @@ const Game = (curriculum => {
     const plan = planningContext(history, focus, stage);
     const candidates = [];
     const seen = new Set(plan.profile.seen);
+    const recentShapes = new Set(history.recentShapes);
     for (const tier of plan.eligible) {
       const variants = variantsFor(focus, tier, stage.size);
       const offset = Math.floor(random() * variants.length);
       for (let index = 0; index < variants.length; index++) {
         const variant = variants[(index + offset) % variants.length];
         let board;
-        let key;
-        for (let roll = 0; roll < 8; roll++) {
-          ({board} = buildLevel(focus, tier, stage.size, random, variant));
-          key = signature(board);
-          if (!seen.has(key)) break;
+        for (let roll = 0; roll < 5; roll++) {
+          const candidate = buildLevel(focus, tier, stage.size, random, variant).board;
+          if (!board || (recentShapes.has(board.shape) && !recentShapes.has(candidate.shape))) board = candidate;
+          if (!seen.has(signature(candidate)) && !recentShapes.has(candidate.shape)) {
+            board = candidate;
+            break;
+          }
         }
-        seen.add(key);
+        seen.add(signature(board));
         candidates.push(board);
       }
     }
-    const ranked = Tutor.rank(plan.state, candidates, plan.context);
+    const varied = candidates.filter(board => !recentShapes.has(board.shape));
+    const ranked = Tutor.rank(plan.state, varied.length ? varied : candidates, plan.context);
     return {board: ranked[0].board, unlocked, decision: explain(plan, ranked)};
   }
 
-  return {skills, tiers, maxBlocks, maxDepth, buildLevel, blockCount, run, playClock, emptyHistory, observeFirst, archive,
+  return {skills, tiers, maxBlocks, maxDepth, buildLevel, blockCount, run, puzzleClock, emptyHistory, observeFirst, archive,
     restoreV2, stageFor, choose};
 })(CONFIG.curriculum);
